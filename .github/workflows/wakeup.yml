@@ -112,11 +112,25 @@ jobs:
           fi
 
       - name: 模型选择
+        env:
+          MODEL_OVERRIDE: ${{ github.event.inputs.model_override }}
+          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
+          CYBERLIFE_API_BASE_URL: ${{ vars.CYBERLIFE_API_BASE_URL }}
+          CYBERLIFE_API_KEY: ${{ secrets.CYBERLIFE_API_KEY }}
+          CYBERLIFE_MODEL: ${{ vars.CYBERLIFE_MODEL }}
         run: |
-          if [ -n "${{ github.event.inputs.model_override }}" ]; then
-            echo "MODEL=${{ github.event.inputs.model_override }}" >> "$GITHUB_ENV"
-          elif [ -n "${{ vars.OPENCODE_MODEL }}" ]; then
-            echo "MODEL=${{ vars.OPENCODE_MODEL }}" >> "$GITHUB_ENV"
+          if [ -n "$MODEL_OVERRIDE" ]; then
+            echo "MODEL=$MODEL_OVERRIDE" >> "$GITHUB_ENV"
+          elif [ -n "$CYBERLIFE_API_BASE_URL" ] && [ -n "$CYBERLIFE_API_KEY" ] && [ -n "$CYBERLIFE_MODEL" ]; then
+            if node .github/scripts/configure-cyberlife-provider.mjs; then
+              echo "MODEL=cyberlife/$CYBERLIFE_MODEL" >> "$GITHUB_ENV"
+            elif [ -n "$OPENCODE_MODEL" ]; then
+              echo "MODEL=$OPENCODE_MODEL" >> "$GITHUB_ENV"
+            else
+              echo "MODEL=${OPENCODE_MODEL_DEFAULT}" >> "$GITHUB_ENV"
+            fi
+          elif [ -n "$OPENCODE_MODEL" ]; then
+            echo "MODEL=$OPENCODE_MODEL" >> "$GITHUB_ENV"
           else
             echo "MODEL=${OPENCODE_MODEL_DEFAULT}" >> "$GITHUB_ENV"
           fi
@@ -130,6 +144,9 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          CYBERLIFE_API_BASE_URL: ${{ vars.CYBERLIFE_API_BASE_URL }}
+          CYBERLIFE_API_KEY: ${{ secrets.CYBERLIFE_API_KEY }}
+          CYBERLIFE_MODEL: ${{ vars.CYBERLIFE_MODEL }}
           # 社区账号凭据：publish（experiment_gen.py 需要邮箱直接登录）
           # 与会话失效时的邮箱重登兜底都依赖这两个变量，不能只在 prepare 步骤注入
           PLWEB_EMAIL: ${{ secrets.PLWEB_EMAIL }}
@@ -216,6 +233,7 @@ jobs:
 
       - name: 收尾 · 校验与自动修复（finalize）
         run: |
+          rm -f opencode.json
           set +e
           python tools/finalize.py --agent-exit "${AGENT_EXIT:-2}"
           echo "FINALIZE_EXIT=$?" >> "$GITHUB_ENV"
